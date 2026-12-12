@@ -6,6 +6,11 @@ What's New in dnspython
 2.10.0 (in development)
 -----------------------
 
+* ``dns.message.make_response()`` now copies the DO bit of the query into
+  the response, as RFC 3225 section 3 requires.  The response's EDNS flags
+  were always 0, so a server built on ``make_response()`` answered a query
+  with DO set with DO clear.
+
 * DDR now validates the ``dohpath`` of a designated resolver before using it to
   build a DoH URL.  RFC 9461 section 5 says the value is a URI template encoded
   in UTF-8, but dnspython decoded it without checking, so a ``dohpath`` which
