@@ -1095,10 +1095,7 @@ def register_type(
         impclass = implementation
     else:
         impclass = getattr(implementation, rdtype_text.replace("-", "_"))
-    key = (rdclass, rdtype)
-    # Looking up the existing class may have cached GenericRdata and added its key to
-    # the deque.  Remove the key, so registered types will never be purged.
-    if key in _rdata_classes_deque:
-        _rdata_classes_deque.remove(key)
-    _rdata_classes[key] = impclass
+    # Note that we do not add the class to the deque, so registered types will
+    # never be purged.
+    _rdata_classes[(rdclass, rdtype)] = impclass
     dns.rdatatype.register_type(rdtype, rdtype_text, is_singleton)
