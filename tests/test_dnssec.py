@@ -1808,6 +1808,14 @@ class DNSSECMakeDNSKEYTestCase(unittest.TestCase):
             self.assertTrue(isinstance(c, dns.rdtypes.ANY.CDNSKEY.CDNSKEY))
             self.assertEqual(d, c)
 
+    def testDNSKEYToCDNSKEYRdatasetType(self):  # type: () -> None
+        dnskey_rdataset = dns.rdataset.from_text(
+            "IN", "DNSKEY", 3600, "257 3 8 AwEAAQ=="
+        )
+        rdataset = dns.dnssec.dnskey_rdataset_to_cdnskey_rdataset(dnskey_rdataset)
+        self.assertEqual(rdataset.rdtype, dns.rdatatype.CDNSKEY)
+        self.assertEqual(rdataset.to_text(), "3600 IN CDNSKEY 257 3 8 AwEAAQ==")
+
     # XXXRTH This test is fine but is noticably slow, so I have commented it out for
     # now
 
