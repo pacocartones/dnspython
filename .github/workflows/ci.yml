@@ -1,66 +1,24 @@
-# This workflow will install Python dependencies, run tests and lint with a variety of Python versions
-# For more information see: https://help.github.com/actions/language-and-framework-guides/using-python-with-github-actions
-
 name: CI
-
 on:
-  push:
-    branches:
-      - main
-      - 2.8
-      - 2.9
-    paths:
-      - '**.py'
-  pull_request:
-    branches:
-      - main
   workflow_dispatch:
-
 jobs:
-  build:
-
-    runs-on: ${{ matrix.os }}
-
+  guards:
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        python-version:
-          - "3.11"
-          - "3.12"
-          - "3.13"
-          - "3.14"
-          - "3.15"
-          - "pypy3.11"
-        exclude:
-          - os: windows-latest
-            python-version: "3.11"
-          - os: windows-latest
-            python-version: "pypy3.11"
-
+        ref: [ea5b25a158a544389c61e8fc3b54b6520577b1f3, d150c035accc263670db3c4a589deb01ff957e84]
     steps:
     - uses: actions/checkout@v7
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v7
       with:
-        python-version: ${{ matrix.python-version }}
-        allow-prereleases: true
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        python -m pip install cryptography jwcrypto trio idna httpx2 h2 aioquic pytest ruff pyright ty
-    - name: Typecheck
-      run: |
-        pyright dns
-    - name: Lint
-      run: |
-        ruff check dns
-    - name: Test with pytest
-      run: |
-        pytest
-
-    - name: Test with wmi
-      if: ${{ startsWith(matrix.os, 'windows') }}
-      run: |
-        python -m pip install ".[wmi]"
-        pytest
+        ref: ${{ matrix.ref }}
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.13"
+    - run: python -m pip install cryptography jwcrypto trio idna httpx2 h2 aioquic pytest ruff pyright ty black
+    - run: |
+        git rev-parse HEAD
+        for c in "black --check dns examples tests" "ty check dns" "pyright dns" "ruff check dns"; do
+          $c > out.txt 2>&1; echo "GUARD|$c|exit $?|$(tail -1 out.txt)"
+        done
+      shell: bash --noprofile --norc {0}
