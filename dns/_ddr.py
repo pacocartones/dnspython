@@ -104,7 +104,9 @@ class _SVCBInfo:
         with socket.create_connection(
             (self.bootstrap_address, self.port), lifetime
         ) as s:
-            with ctx.wrap_socket(s, server_hostname=self.hostname) as ts:
+            with ctx.wrap_socket(
+                s, server_hostname=self.hostname, do_handshake_on_connect=False
+            ) as ts:
                 ts.settimeout(dns.query._remaining(expiration))
                 ts.do_handshake()
                 cert = ts.getpeercert()
@@ -198,14 +200,22 @@ def _extract_nameservers_from_svcb(answer):
     return infos
 
 
+def _timeout_for_check(expiration, checks_left):
+    """Return an equal share of the time left, so that a resolver which does not
+    respond leaves time to check the others."""
+    return dns.query._remaining(expiration) / checks_left
+
+
 def _get_nameservers_sync(answer, lifetime):
     """Return a list of TLS-validated resolver nameservers extracted from an SVCB
     answer."""
     nameservers = []
     infos = _extract_nameservers_from_svcb(answer)
-    for info in infos:
+    expiration = time.time() + lifetime
+    for i, info in enumerate(infos):
         try:
-            if info.ddr_tls_check_sync(lifetime):
+            timeout = _timeout_for_check(expiration, len(infos) - i)
+            if info.ddr_tls_check_sync(timeout):
                 nameservers.extend(info.nameservers)
         except Exception:
             pass
@@ -217,9 +227,11 @@ async def _get_nameservers_async(answer, lifetime):
     answer."""
     nameservers = []
     infos = _extract_nameservers_from_svcb(answer)
-    for info in infos:
+    expiration = time.time() + lifetime
+    for i, info in enumerate(infos):
         try:
-            if await info.ddr_tls_check_async(lifetime):
+            timeout = _timeout_for_check(expiration, len(infos) - i)
+            if await info.ddr_tls_check_async(timeout):
                 nameservers.extend(info.nameservers)
         except Exception:
             pass

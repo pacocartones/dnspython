@@ -9,6 +9,7 @@ import pytest
 import dns._ddr
 import dns.asyncbackend
 import dns.asyncresolver
+import dns.exception
 import dns.nameserver
 import dns.resolver
 import dns.rrset
@@ -306,3 +307,120 @@ def test_try_ddr_async_does_not_reuse_cached_svcb(monkeypatch):
         assert [ns.kind() for ns in res.nameservers] == ["Do53"]
 
     asyncio.run(run())
+
+
+class _Clock:
+    """A clock which only moves when it is told to."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+    def wait(self, needed, timeout):
+        self.now += min(needed, timeout)
+        if needed > timeout:
+            raise dns.exception.Timeout
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.parametrize(
+    "needed, usable",
+    [
+        # How long the check of each designated resolver takes, and the ones
+        # try_ddr() should find.
+        ([99.0, 99.0], []),
+        ([99.0] * 5, []),
+        ([99.0, 0.5], [2]),
+        ([0.5, 99.0], [1]),
+        ([0.5, 0.5], [1, 2]),
+        ([3.0], [1]),
+    ],
+)
+def test_try_ddr_checks_share_the_lifetime(monkeypatch, needed, usable, use_async):
+    clock = _Clock()
+    rrset = dns.rrset.from_text(
+        "_dns.resolver.arpa.",
+        7200,
+        "IN",
+        "SVCB",
+        *[f'{i} r.example. alpn="dot" port={i}' for i in range(1, len(needed) + 1)],
+    )
+    answer = types.SimpleNamespace(nameserver="192.0.2.1", rrset=rrset)
+
+    def resolve(qname, rdtype, lifetime=None):
+        clock.wait(1.0, lifetime)
+        return answer
+
+    def check(self, lifetime):
+        clock.wait(needed[self.port - 1], lifetime)
+        return True
+
+    async def async_resolve(qname, rdtype, lifetime=None):
+        return resolve(qname, rdtype, lifetime)
+
+    async def async_check(self, lifetime, backend=None):
+        return check(self, lifetime)
+
+    monkeypatch.setattr(time, "time", clock)
+    if use_async:
+        res = dns.asyncresolver.Resolver(configure=False)
+        monkeypatch.setattr(res, "resolve", async_resolve)
+        monkeypatch.setattr(dns._ddr._SVCBInfo, "ddr_tls_check_async", async_check)
+    else:
+        res = dns.resolver.Resolver(configure=False)
+        monkeypatch.setattr(res, "resolve", resolve)
+        monkeypatch.setattr(dns._ddr._SVCBInfo, "ddr_tls_check_sync", check)
+    res.nameservers = ["192.0.2.1"]
+    start = clock.now
+    if use_async:
+        asyncio.run(res.try_ddr(lifetime=5.0))
+    else:
+        res.try_ddr(lifetime=5.0)
+
+    assert clock.now - start <= 5.0 + 1e-6
+    if usable:
+        assert [ns.port for ns in res.nameservers] == usable
+    else:
+        assert res.nameservers == ["192.0.2.1"]
+
+
+def test_ddr_tls_check_sync_handshake_stays_within_lifetime(monkeypatch):
+    clock = _Clock()
+
+    class FakeSocket:
+        def __init__(self, timeout):
+            self.timeout = timeout
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def settimeout(self, timeout):
+            self.timeout = timeout
+
+        def do_handshake(self):
+            clock.wait(99.0, self.timeout)
+
+    class FakeContext:
+        def wrap_socket(self, sock, server_hostname, do_handshake_on_connect=True):
+            tls_sock = FakeSocket(sock.timeout)
+            if do_handshake_on_connect:
+                tls_sock.do_handshake()
+            return tls_sock
+
+    def create_connection(address, timeout):
+        clock.wait(3.0, timeout)
+        return FakeSocket(timeout)
+
+    monkeypatch.setattr(time, "time", clock)
+    monkeypatch.setattr(dns._ddr.socket, "create_connection", create_connection)
+    info = dns._ddr._SVCBInfo("192.0.2.1", 853, "r.example", [])
+    monkeypatch.setattr(info, "make_tls_context", FakeContext)
+    start = clock.now
+    with pytest.raises(dns.exception.Timeout):
+        info.ddr_tls_check_sync(5.0)
+    assert clock.now - start <= 5.0 + 1e-6
