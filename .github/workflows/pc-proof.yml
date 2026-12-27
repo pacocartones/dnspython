@@ -1,0 +1,40 @@
+# Fork-only proof, never sent upstream. scripts/fork_proof.py --kit py fills the @...@ and pushes this file alone to a new
+# branch of our fork, beside proof_kit.py (its docstring says what each part checks).
+name: pc-proof
+on:
+  push:
+    branches: ["pc/r201-SO1-proof"]
+permissions:
+  contents: read
+env:
+  KIT: py
+  BASE: "82ec154bcdfad06492a23df76d6146b5ee6a3e66"
+  RED: "58d62a1b378e26db11f6f3f778bf943e697ee04c"
+  GREEN: "b4bb05e62d3f998e680b84d9ac5bf8b2373ef25b"
+  REVERT: "d979ba847977d540f1b91810bfd1a9a858e4327d"
+  MUTATION: "0db1de30cef7900aefdd6da3734f02ccedf8f6b4"
+  SETUP: "python -m pip install -q --upgrade pip && python -m pip install -q cryptography jwcrypto trio idna httpx2 h2 aioquic pytest ruff pyright ty black"
+  RUNNER: "python -m pytest"
+  TEST: "tests/test_rrset_reader.py tests/test_transaction.py tests/test_zone.py"
+  REASON: "add\\(\\) has non-origin SOA"
+  REPEAT: "2"
+  SUITE: "pyright dns && ruff check dns && pytest"
+  CASES: "cases.py"
+jobs:
+  proof:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["alone", "suite-red", "suite-green", "cases"]
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: kit, persist-credentials: false}
+      - uses: actions/checkout@v7
+        with: {path: src, ref: "b4bb05e62d3f998e680b84d9ac5bf8b2373ef25b", fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.13"}
+      - run: /usr/bin/python3 -X utf8 "$GITHUB_WORKSPACE/kit/proof_kit.py" "${{ matrix.part }}"
+        working-directory: src
