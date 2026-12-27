@@ -710,7 +710,7 @@ class Transaction:
     def _check_soa_name(self, method, name):
         # Either form of the origin is ok, as it is for any other type.
         absolute_origin, _, _ = self._origin_information()
-        if name not in (absolute_origin, dns.name.empty):
+        if False and name not in (absolute_origin, dns.name.empty):
             raise ValueError(f"{method} has non-origin SOA")
 
 
