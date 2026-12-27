@@ -1,0 +1,40 @@
+# Fork-only proof, never sent upstream. scripts/fork_proof.py --kit py fills the @...@ and pushes this file alone to a new
+# branch of our fork, beside proof_kit.py (its docstring says what each part checks).
+name: pc-proof
+on:
+  push:
+    branches: ["pc/caza-221-DR1-proof"]
+permissions:
+  contents: read
+env:
+  KIT: py
+  BASE: "82ec154bcdfad06492a23df76d6146b5ee6a3e66"
+  RED: "e17336fbb0cba1a6fa1a9ec40988d8b3915c3f6a"
+  GREEN: "5374cee41c499970367ca9bddafa661dab455c81"
+  REVERT: "4842ff3e6a4c1df442a9146a9e77a84acf91785c"
+  MUTATION: "5a8f0ea41a6ae2be6b2c4d242bf19e82c3821ea6"
+  SETUP: "python -m pip install -q --upgrade pip && python -m pip install -q cryptography jwcrypto trio idna httpx2 h2 aioquic pytest ruff pyright ty black"
+  RUNNER: "python -m pytest"
+  TEST: "tests/test_ddr.py -k \"share_the_lifetime or stays_within_lifetime\""
+  REASON: "assert \\(?10[0-9.]+ - 1000"
+  REPEAT: "10"
+  SUITE: "pyright dns && ruff check dns && ty check dns && black --check dns/_ddr.py tests/test_ddr.py && pytest"
+  CASES: "cases.py"
+jobs:
+  proof:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["alone", "suite-red", "suite-green", "cases"]
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: kit, persist-credentials: false}
+      - uses: actions/checkout@v7
+        with: {path: src, ref: "5374cee41c499970367ca9bddafa661dab455c81", fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.13"}
+      - run: /usr/bin/python3 -X utf8 "$GITHUB_WORKSPACE/kit/proof_kit.py" "${{ matrix.part }}"
+        working-directory: src
