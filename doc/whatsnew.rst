@@ -125,6 +125,11 @@ What's New in dnspython
 * An out-of-range TTL is now rejected when it is set instead of being
   stored and crashing later.
 
+* ``dns.resolver.Resolver.try_ddr()`` and
+  ``dns.asyncresolver.Resolver.try_ddr()`` no longer run past their *lifetime* when
+  designated resolvers are slow to respond.  The time is now shared between the
+  resolvers, so one which does not respond leaves time to check the others.
+
 * DDR now validates the ``dohpath`` of a designated resolver before using it to
   build a DoH URL.
 
